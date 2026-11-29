@@ -34,6 +34,14 @@ jobs:
           repository: nako-ruru/openidea
           ref: ${{ inputs.source_ref }}
 
+      - name: Inject the supplied commit as the About build id
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          echo "OPENIDEA_BUILD=$SOURCE_REF" >> "$GITHUB_ENV"
+          touch src-tauri/src/commands/window.rs
+
       - uses: pnpm/action-setup@v5
         with: { version: 11 }
 
