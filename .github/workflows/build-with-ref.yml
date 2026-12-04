@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
       run_typecheck:
-        description: "Run pnpm typecheck before building"
+        description: "Run pnpm typecheck"
         required: false
         type: choice
         default: "true"
@@ -21,7 +21,7 @@ on:
           - "true"
           - "false"
       run_tests:
-        description: "Run pnpm test before building"
+        description: "Run pnpm test"
         required: false
         type: choice
         default: "true"
@@ -33,7 +33,34 @@ permissions:
   contents: read
 
 jobs:
+  checks:
+    name: Frontend checks
+    runs-on: windows-latest
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+
+      - uses: pnpm/action-setup@v5
+        with: { version: 11 }
+
+      - uses: actions/setup-node@v5
+        with: { node-version: 22, cache: pnpm }
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Typecheck frontend
+        if: ${{ inputs.run_typecheck == 'true' }}
+        run: pnpm typecheck
+
+      - name: Run frontend tests
+        if: ${{ inputs.run_tests == 'true' }}
+        run: pnpm test
+
   build:
+    name: Build Windows x64
     runs-on: windows-latest
     steps:
       - name: Check out requested source ref
@@ -67,14 +94,6 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm gen:bindings
-
-      - name: Typecheck frontend
-        if: ${{ inputs.run_typecheck == 'true' }}
-        run: pnpm typecheck
-
-      - name: Run frontend tests
-        if: ${{ inputs.run_tests == 'true' }}
-        run: pnpm test
 
       - name: Build the app
         shell: bash
