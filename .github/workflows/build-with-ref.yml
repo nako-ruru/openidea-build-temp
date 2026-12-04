@@ -20,6 +20,14 @@ on:
         options:
           - "true"
           - "false"
+      run_tests:
+        description: "Run pnpm test before building"
+        required: false
+        type: choice
+        default: "true"
+        options:
+          - "true"
+          - "false"
 
 permissions:
   contents: read
@@ -63,6 +71,10 @@ jobs:
       - name: Typecheck frontend
         if: ${{ inputs.run_typecheck == 'true' }}
         run: pnpm typecheck
+
+      - name: Run frontend tests
+        if: ${{ inputs.run_tests == 'true' }}
+        run: pnpm test
 
       - name: Build the app
         shell: bash
