@@ -66,6 +66,12 @@ jobs:
             10.0.x
             11.0.x
 
+      # glib-sys and the GTK stack must compile for gen:bindings (cargo test).
+      - name: Linux deps
+        run: |
+          pkgs=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf subversion sqlite3)
+          dpkg -s "${pkgs[@]}" >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y "${pkgs[@]}"; }
+
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm gen:bindings
