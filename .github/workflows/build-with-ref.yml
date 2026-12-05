@@ -92,7 +92,6 @@ jobs:
 
   build:
     name: Build (Windows)
-    needs: test
     runs-on: windows-latest
     steps:
       - name: Check out requested source ref
