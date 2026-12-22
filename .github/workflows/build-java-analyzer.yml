@@ -1,0 +1,47 @@
+name: Build java-analyzer from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Commit SHA / branch / tag in nako-ruru/java-analyzer to build"
+        required: true
+        type: string
+      artifact_name:
+        description: "Artifact name; leave empty for java-analyzer-<run_id>"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build java-analyzer (Windows)
+    runs-on: windows-latest
+    steps:
+      - name: Check out requested java-analyzer ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/java-analyzer
+          ref: ${{ inputs.source_ref }}
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86_64-pc-windows-msvc-java-analyzer
+          cache-on-failure: true
+
+      - name: Build java-analyzer
+        run: cargo build --release --package java-analyzer
+
+      - name: Upload java-analyzer
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name || format('java-analyzer-{0}', github.run_id) }}
+          path: target/release/java-analyzer.exe
+          if-no-files-found: error
