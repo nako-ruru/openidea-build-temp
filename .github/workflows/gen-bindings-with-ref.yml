@@ -1,0 +1,72 @@
+name: Generate bindings from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Full 40-char commit SHA in nako-ruru/openidea"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  generate:
+    name: Generate bindings (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: linux-test
+          cache-on-failure: true
+
+      - uses: pnpm/action-setup@v5
+        with: { version: 11 }
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+
+      - name: Linux deps
+        run: |
+          pkgs=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf subversion sqlite3)
+          dpkg -s "${pkgs[@]}" >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y "${pkgs[@]}"; }
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Generate bindings
+        run: pnpm gen:bindings
+
+      - name: Save diff
+        if: always()
+        shell: bash
+        run: |
+          git diff --stat -- src/bindings.ts src-tauri/tests/commands.snap | tee bindings.diff
+          git diff -- src/bindings.ts src-tauri/tests/commands.snap >> bindings.diff || true
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bindings-generated
+          path: |
+            src/bindings.ts
+            src-tauri/tests/commands.snap
+            bindings.diff
+          if-no-files-found: error
