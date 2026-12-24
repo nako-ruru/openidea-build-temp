@@ -1,0 +1,73 @@
+name: Rust checks from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Commit SHA / branch / tag in nako-ruru/openidea to check"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    name: Rust checks (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-checks-linux
+          cache-on-failure: true
+
+      - name: Linux deps
+        run: |
+          pkgs=(libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf subversion sqlite3)
+          dpkg -s "${pkgs[@]}" >/dev/null 2>&1 || { sudo apt-get update && sudo apt-get install -y "${pkgs[@]}"; }
+
+      # tauri-build checks that frontendDist exists.
+      - run: mkdir -p dist
+
+      - name: Rust formatting
+        run: cargo fmt --all --check
+
+      - name: Rust clippy and test compilation
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+  windows:
+    name: Rust compile (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-checks-windows
+          cache-on-failure: true
+
+      - name: Prepare frontendDist directory
+        shell: bash
+        run: mkdir -p dist
+
+      - name: Compile Rust tests
+        run: cargo test --no-run --workspace

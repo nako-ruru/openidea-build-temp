@@ -71,7 +71,10 @@ jobs:
 
       - run: pnpm lint
       - run: pnpm format:check
+      - run: pnpm knip
 
       - name: Run frontend tests
         if: ${{ inputs.run_tests == 'true' }}
         run: pnpm test
+
+      - run: pnpm build
