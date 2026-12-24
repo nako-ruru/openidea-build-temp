@@ -44,7 +44,10 @@ jobs:
         run: cargo fmt --all --check
 
       - name: Rust clippy and test compilation
-        run: cargo clippy --workspace --all-targets -- -D warnings
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+
+      - name: Elevation channel unit tests
+        run: cargo test --locked -p ide-core --lib elevated::tests
 
   windows:
     name: Rust compile (Windows)
@@ -70,4 +73,7 @@ jobs:
         run: mkdir -p dist
 
       - name: Compile Rust tests
-        run: cargo test --no-run --workspace
+        run: cargo test --locked --no-run --workspace
+
+      - name: Elevation channel unit tests
+        run: cargo test --locked -p ide-core --lib elevated::tests
