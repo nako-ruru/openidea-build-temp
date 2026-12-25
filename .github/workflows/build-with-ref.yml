@@ -13,7 +13,7 @@ on:
         type: string
         default: ""
       platforms:
-        description: "Comma-separated build list. Default: windows. Desktop: linux. Servers: linux-x86_64-server, linux-aarch64-server, macos-x86_64-server, macos-aarch64-server"
+        description: "Comma-separated build list. Default: windows. Desktop: linux, macos-x86_64. Servers: linux-x86_64-server, linux-aarch64-server, macos-x86_64-server, macos-aarch64-server"
         required: false
         type: string
         default: "windows"
@@ -28,6 +28,7 @@ jobs:
     outputs:
       windows: ${{ steps.parse.outputs.windows }}
       linux: ${{ steps.parse.outputs.linux }}
+      macos: ${{ steps.parse.outputs.macos }}
       server_matrix: ${{ steps.parse.outputs.server_matrix }}
     steps:
       - name: Parse platforms
@@ -41,6 +42,7 @@ jobs:
           normalized="$(printf '%s' "$platforms" | tr '[:upper:]' '[:lower:]' | tr ',;' '  ')"
           windows=false
           linux=false
+          macos=false
           servers=()
           for p in $normalized; do
             case "$p" in
@@ -49,6 +51,9 @@ jobs:
                 ;;
               linux|linux-desktop|linux-x86_64|linux-x64|linux-amd64)
                 linux=true
+                ;;
+              macos|macos-desktop|macos-x86_64|macos-x64|macos-intel)
+                macos=true
                 ;;
               linux-x86_64-server|linux-x64-server|server-linux-x86_64)
                 servers+=('{"runner":"ubuntu-22.04","target":"x86_64-unknown-linux-musl","os":"linux","arch":"x86_64"}')
@@ -63,12 +68,12 @@ jobs:
                 servers+=('{"runner":"macos-latest","target":"aarch64-apple-darwin","os":"macos","arch":"aarch64"}')
                 ;;
               *)
-                echo "::error::Unsupported platform '$p'. Use windows, linux or one of linux-x86_64-server, linux-aarch64-server, macos-x86_64-server, macos-aarch64-server."
+                echo "::error::Unsupported platform '$p'. Use windows, linux, macos-x86_64 or one of linux-x86_64-server, linux-aarch64-server, macos-x86_64-server, macos-aarch64-server."
                 exit 1
                 ;;
             esac
           done
-          if [ "$windows" = false ] && [ "$linux" = false ] && [ "${#servers[@]}" -eq 0 ]; then
+          if [ "$windows" = false ] && [ "$linux" = false ] && [ "$macos" = false ] && [ "${#servers[@]}" -eq 0 ]; then
             echo "::error::No platforms selected."
             exit 1
           fi
@@ -79,8 +84,9 @@ jobs:
           fi
           echo "windows=$windows" >> "$GITHUB_OUTPUT"
           echo "linux=$linux" >> "$GITHUB_OUTPUT"
+          echo "macos=$macos" >> "$GITHUB_OUTPUT"
           echo "server_matrix=$matrix" >> "$GITHUB_OUTPUT"
-          echo "Selected platforms: windows=$windows, linux=$linux, server_matrix=$matrix" >> "$GITHUB_STEP_SUMMARY"
+          echo "Selected platforms: windows=$windows, linux=$linux, macos=$macos, server_matrix=$matrix" >> "$GITHUB_STEP_SUMMARY"
 
   build:
     name: Build (Windows)
@@ -210,6 +216,72 @@ jobs:
           path: |
             target/x86_64-unknown-linux-gnu/release/openidea
             target/x86_64-unknown-linux-gnu/release/openidea.sha256
+          if-no-files-found: error
+
+  macos:
+    name: Build (macOS x86_64)
+    needs: prepare
+    if: needs.prepare.outputs.macos == 'true'
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Inject the supplied commit as the About build id
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: |
+          echo "OPENIDEA_BUILD=$SOURCE_REF" >> "$GITHUB_ENV"
+          touch src-tauri/src/commands/window.rs
+
+      - uses: pnpm/action-setup@v5
+        with: { version: 11 }
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+        with: { targets: x86_64-apple-darwin }
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: x86_64-apple-darwin
+          cache-on-failure: true
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the app
+        env:
+          # Temp validation build: favour compile speed over runtime perf.
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+        run: |
+          printf '%s' '{"bundle":{"createUpdaterArtifacts":false}}' > tauri-noupdate.json
+          pnpm tauri build --target x86_64-apple-darwin --config tauri-noupdate.json --bundles app
+
+      - name: Package the app
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp target/x86_64-apple-darwin/release/openidea dist/openidea
+          tar -czf dist/OpenIDEA-x86_64.app.tar.gz -C target/x86_64-apple-darwin/release/bundle/macos OpenIDEA.app
+          (cd dist && shasum -a 256 openidea OpenIDEA-x86_64.app.tar.gz > sha256.txt && cat sha256.txt)
+
+      - name: Upload the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name || format('openidea-{0}', github.run_id) }}-macos-x86_64
+          path: dist/*
           if-no-files-found: error
 
   server:
