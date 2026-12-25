@@ -19,7 +19,7 @@ env:
 jobs:
   rust-full:
     name: Rust full (${{ matrix.os }})
-    timeout-minutes: 180
+    timeout-minutes: 300
     strategy:
       fail-fast: false
       matrix:
