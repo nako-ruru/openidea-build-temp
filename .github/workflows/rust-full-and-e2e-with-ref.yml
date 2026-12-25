@@ -1,4 +1,4 @@
-name: Upstream failures from a supplied ref
+name: Rust full and E2E from a supplied ref
 
 on:
   workflow_dispatch:
