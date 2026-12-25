@@ -1,0 +1,36 @@
+name: Windows ide-http redirect path from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Commit SHA / branch / tag in nako-ruru/openidea to check"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  windows-grpc-save:
+    name: Windows HTTP saved response path
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: windows-ide-http
+          cache-on-failure: true
+      - name: Run saved response path test
+        run: cargo test --locked -p ide-http --test grpc a_response_is_saved_to_the_file_the_request_names -- --exact --nocapture
