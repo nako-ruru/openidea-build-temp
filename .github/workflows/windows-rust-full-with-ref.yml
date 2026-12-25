@@ -1,0 +1,103 @@
+name: Windows Rust full from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Commit SHA / branch / tag in nako-ruru/openidea to test"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  rust-full-windows:
+    name: Rust full (windows-latest)
+    timeout-minutes: 300
+    runs-on: windows-latest
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - uses: dtolnay/rust-toolchain@stable
+        with: { components: "clippy, rustfmt" }
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: rust-full-windows
+          cache-on-failure: true
+
+      - uses: taiki-e/install-action@v2
+        with: { tool: nextest }
+
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+
+      - name: .NET diagnostics tools
+        shell: bash
+        run: |
+          ext=.exe
+          for tool in dotnet-trace dotnet-counters dotnet-gcdump; do
+            dotnet tool install --tool-path "$RUNNER_TEMP/$tool" --version 10.0.750501 "$tool"
+            var=$(echo "$tool" | tr 'a-z-' 'A-Z_')
+            echo "$var=$RUNNER_TEMP/$tool/$tool$ext" >> "$GITHUB_ENV"
+          done
+
+      - name: dotnet-t4
+        shell: bash
+        run: |
+          dotnet tool install --tool-path "$RUNNER_TEMP/dotnet-t4" --version 3.0.0 dotnet-t4
+          echo "T4=$RUNNER_TEMP/dotnet-t4/t4.exe" >> "$GITHUB_ENV"
+
+      - run: mkdir -p dist
+        shell: bash
+
+      - run: git config --global core.autocrlf false
+
+      - name: Prepare Maven artifacts for Java build tests
+        shell: bash
+        timeout-minutes: 5
+        run: |
+          if [[ -z "${JAVA_HOME:-}" || ! -d "$JAVA_HOME/bin" ]] || ! command -v mvn >/dev/null; then
+            exit 0
+          fi
+          export MAVEN_OPTS="${MAVEN_OPTS:+$MAVEN_OPTS }-Dmaven.repo.local=$RUNNER_TEMP/jbuild-maven-repository"
+          echo "MAVEN_OPTS=$MAVEN_OPTS" >> "$GITHUB_ENV"
+          for delay in 0 10 30; do
+            sleep "$delay"
+            if mvn -B -ntp -U -N -f crates/ide-build/tests/fixtures/jbuild-maven/pom.xml \
+              clean resources:resources compiler:compile \
+              org.apache.maven.plugins:maven-dependency-plugin:3.8.1:get \
+              -Dartifact=org.slf4j:slf4j-api:1.7.36; then
+              exit 0
+            fi
+          done
+          exit 1
+
+      - uses: actions/setup-python@v5
+        id: yappi-python
+        with: { python-version: "3.12", update-environment: false }
+
+      - name: Install yappi for the Python profiler tests
+        shell: bash
+        env:
+          PYTHON: ${{ steps.yappi-python.outputs.python-path }}
+        run: |
+          "$PYTHON" -m venv "$RUNNER_TEMP/yappi-venv"
+          venv_py="$RUNNER_TEMP/yappi-venv/Scripts/python.exe"
+          "$venv_py" -m pip install yappi==1.7.6
+          echo "YAPPI_PYTHON=$venv_py" >> "$GITHUB_ENV"
+
+      - name: Run workspace tests
+        run: cargo nextest run --workspace --no-fail-fast
