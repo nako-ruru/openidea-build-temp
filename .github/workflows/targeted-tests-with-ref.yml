@@ -46,45 +46,6 @@ jobs:
         with:
           key: targeted-tests-${{ inputs.runner }}
           cache-on-failure: true
-      - name: PATH diagnostic (temporary)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Write-Output ("PATH starts length=" + $env:PATH.Length)
-          Write-Output ("PATH entries=" + ($env:PATH -split ';').Count)
-      - uses: actions/setup-dotnet@v5
-        if: runner.os == 'Windows'
-        with:
-          dotnet-version: 10.0.x
-      - name: PATH diagnostic after setup-dotnet (temporary)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Write-Output ("PATH after setup-dotnet length=" + $env:PATH.Length)
-          Write-Output ("PATHEXT=" + $env:PATHEXT)
-          & cmd.exe /d /c "chcp 850"
-          Write-Output ("chcp exit=" + $LASTEXITCODE)
-      - uses: actions/setup-python@v5
-        if: runner.os == 'Windows'
-        with: { python-version: "3.12", update-environment: false }
-      - name: PATH diagnostic after setup-python (temporary)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Write-Output ("PATH after setup-python length=" + $env:PATH.Length)
-          Write-Output ("PATHEXT after setup-python=" + $env:PATHEXT)
-          & cmd.exe /d /c "chcp 850"
-          Write-Output ("chcp exit=" + $LASTEXITCODE)
-      - name: Install nextest (temporary)
-        uses: taiki-e/install-action@v2
-        with: { tool: nextest }
-      - name: Run elevated under pwsh (temporary)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          Write-Output ("pwsh PATH length=" + $env:PATH.Length)
-          Write-Output ("pwsh PATHEXT=" + $env:PATHEXT)
-          cargo nextest run --locked -p ide-core --lib -E "test(elevated::tests::relays_stdin_and_end_of_input)"
       - name: Run targeted tests
         shell: bash
         env:
@@ -97,12 +58,12 @@ jobs:
             [ -z "$pkg" ] && continue
             extra="$(echo "$extra" | xargs)"
             filter="$(echo "$filter" | xargs)"
-            echo "::group::cargo nextest run -p $pkg $extra $filter"
+            echo "::group::cargo test -p $pkg $extra $filter"
             if [ -n "$extra" ]; then
               # shellcheck disable=SC2086 -- extra holds controlled cargo flags such as --lib or --test grpc
-              cargo nextest run --locked --no-fail-fast -p "$pkg" $extra -E "test($filter)"
+              cargo test --locked -p "$pkg" $extra "$filter" -- --nocapture
             else
-              cargo nextest run --locked --no-fail-fast -p "$pkg" -E "test($filter)"
+              cargo test --locked -p "$pkg" "$filter" -- --nocapture
             fi
             rc=$?
             echo "::endgroup::"
