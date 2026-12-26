@@ -61,11 +61,30 @@ jobs:
         shell: pwsh
         run: |
           Write-Output ("PATH after setup-dotnet length=" + $env:PATH.Length)
-          $cmdPath = & cmd.exe /d /c "echo %PATH%"
-          Write-Output ("PATH as cmd sees it length=" + $cmdPath.Length)
+          Write-Output ("PATHEXT=" + $env:PATHEXT)
+          & cmd.exe /d /c "chcp 850"
+          Write-Output ("chcp exit=" + $LASTEXITCODE)
+      - uses: actions/setup-python@v5
+        if: runner.os == 'Windows'
+        with: { python-version: "3.12", update-environment: false }
+      - name: PATH diagnostic after setup-python (temporary)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output ("PATH after setup-python length=" + $env:PATH.Length)
+          Write-Output ("PATHEXT after setup-python=" + $env:PATHEXT)
+          & cmd.exe /d /c "chcp 850"
+          Write-Output ("chcp exit=" + $LASTEXITCODE)
       - name: Install nextest (temporary)
         uses: taiki-e/install-action@v2
         with: { tool: nextest }
+      - name: Run elevated under pwsh (temporary)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output ("pwsh PATH length=" + $env:PATH.Length)
+          Write-Output ("pwsh PATHEXT=" + $env:PATHEXT)
+          cargo nextest run --locked -p ide-core --lib -E "test(elevated::tests::relays_stdin_and_end_of_input)"
       - name: Run targeted tests
         shell: bash
         env:
