@@ -46,6 +46,23 @@ jobs:
         with:
           key: targeted-tests-${{ inputs.runner }}
           cache-on-failure: true
+      - name: PATH diagnostic (temporary)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output ("PATH starts length=" + $env:PATH.Length)
+          Write-Output ("PATH entries=" + ($env:PATH -split ';').Count)
+      - uses: actions/setup-dotnet@v5
+        if: runner.os == 'Windows'
+        with:
+          dotnet-version: 10.0.x
+      - name: PATH diagnostic after setup-dotnet (temporary)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output ("PATH after setup-dotnet length=" + $env:PATH.Length)
+          $cmdPath = & cmd.exe /d /c "echo %PATH%"
+          Write-Output ("PATH as cmd sees it length=" + $cmdPath.Length)
       - name: Run targeted tests
         shell: bash
         env:
