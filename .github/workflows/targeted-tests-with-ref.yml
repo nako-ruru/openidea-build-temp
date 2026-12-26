@@ -1,0 +1,72 @@
+name: Targeted tests from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Full 40-char commit SHA in nako-ruru/openidea"
+        required: true
+        type: string
+      runner:
+        description: "Runner OS"
+        required: false
+        type: choice
+        default: windows-latest
+        options:
+          - windows-latest
+          - ubuntu-latest
+          - macos-latest
+      tests:
+        description: "One test per line: package|extra cargo args|test filter (exact filter substring)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: line-tables-only
+
+jobs:
+  targeted:
+    name: Targeted tests (${{ inputs.runner }})
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: targeted-tests-${{ inputs.runner }}
+          cache-on-failure: true
+      - name: Run targeted tests
+        shell: bash
+        env:
+          TESTS: ${{ inputs.tests }}
+        run: |
+          set +e
+          status=0
+          while IFS='|' read -r pkg extra filter; do
+            pkg="$(echo "$pkg" | xargs)"
+            [ -z "$pkg" ] && continue
+            extra="$(echo "$extra" | xargs)"
+            filter="$(echo "$filter" | xargs)"
+            echo "::group::cargo test -p $pkg $extra $filter"
+            if [ -n "$extra" ]; then
+              # shellcheck disable=SC2086 -- extra holds controlled cargo flags such as --lib or --test grpc
+              cargo test --locked -p "$pkg" $extra "$filter" -- --nocapture
+            else
+              cargo test --locked -p "$pkg" "$filter" -- --nocapture
+            fi
+            rc=$?
+            echo "::endgroup::"
+            [ "$rc" -ne 0 ] && status=1
+          done <<< "$TESTS"
+          exit "$status"
