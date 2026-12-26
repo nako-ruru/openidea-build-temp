@@ -27,24 +27,24 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out requested source ref
-        uses: actions/checkout@v5
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: nako-ruru/openidea
           ref: ${{ inputs.source_ref }}
           persist-credentials: false
 
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca
         with: { components: "clippy, rustfmt" }
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0
         with:
           key: rust-full-${{ matrix.os }}
           cache-on-failure: true
 
-      - uses: taiki-e/install-action@v2
+      - uses: taiki-e/install-action@43dc658ea8a4fa76c68a84c0acd17c34169b6e2a
         with: { tool: nextest }
 
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73
         with:
           dotnet-version: 10.0.x
 
@@ -101,7 +101,7 @@ jobs:
           done
           exit 1
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         id: yappi-python
         with: { python-version: "3.12", update-environment: false }
 
@@ -116,7 +116,7 @@ jobs:
           "$venv_py" -m pip install yappi==1.7.6
           echo "YAPPI_PYTHON=$venv_py" >> "$GITHUB_ENV"
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         if: runner.os != 'Windows'
         id: memray-python
         with: { python-version: "3.12", update-environment: false }
@@ -130,6 +130,15 @@ jobs:
           "$PYTHON" -m venv "$RUNNER_TEMP/memray-venv"
           "$RUNNER_TEMP/memray-venv/bin/python" -m pip install memray==1.21.0
           echo "MEMRAY_PYTHON=$RUNNER_TEMP/memray-venv/bin/python" >> "$GITHUB_ENV"
+
+      - name: Verify Windows command resolution
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Write-Output ("PATH length: " + $env:PATH.Length)
+          Write-Output ("PATHEXT: " + $env:PATHEXT)
+          & cmd.exe /d /c "chcp 850 >nul && findstr /? >nul && powershell -NoProfile -Command exit 0"
+          if ($LASTEXITCODE -ne 0) { throw "cmd.exe cannot resolve PATH commands (exit $LASTEXITCODE)" }
 
       - name: Run workspace tests
         run: cargo nextest run --workspace --no-fail-fast
