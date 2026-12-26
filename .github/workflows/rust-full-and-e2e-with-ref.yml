@@ -25,6 +25,10 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
+    env:
+      # Keep linked build-script paths short on Windows: nextest prepends them
+      # to PATH, and cmd.exe ignores a PATH over 8191 characters.
+      CARGO_TARGET_DIR: ${{ matrix.os == 'windows-latest' && 'D:/t' || format('{0}/target', github.workspace) }}
     steps:
       - name: Check out requested source ref
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
