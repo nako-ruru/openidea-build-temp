@@ -63,6 +63,9 @@ jobs:
           Write-Output ("PATH after setup-dotnet length=" + $env:PATH.Length)
           $cmdPath = & cmd.exe /d /c "echo %PATH%"
           Write-Output ("PATH as cmd sees it length=" + $cmdPath.Length)
+      - name: Install nextest (temporary)
+        uses: taiki-e/install-action@v2
+        with: { tool: nextest }
       - name: Run targeted tests
         shell: bash
         env:
@@ -75,12 +78,12 @@ jobs:
             [ -z "$pkg" ] && continue
             extra="$(echo "$extra" | xargs)"
             filter="$(echo "$filter" | xargs)"
-            echo "::group::cargo test -p $pkg $extra $filter"
+            echo "::group::cargo nextest run -p $pkg $extra $filter"
             if [ -n "$extra" ]; then
               # shellcheck disable=SC2086 -- extra holds controlled cargo flags such as --lib or --test grpc
-              cargo test --locked -p "$pkg" $extra "$filter" -- --nocapture
+              cargo nextest run --locked --no-fail-fast -p "$pkg" $extra -E "test($filter)"
             else
-              cargo test --locked -p "$pkg" "$filter" -- --nocapture
+              cargo nextest run --locked --no-fail-fast -p "$pkg" -E "test($filter)"
             fi
             rc=$?
             echo "::endgroup::"
