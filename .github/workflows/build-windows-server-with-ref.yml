@@ -1,0 +1,68 @@
+name: Build Windows server from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Commit SHA / branch / tag in nako-ruru/openidea to build"
+        required: true
+        type: string
+      artifact_name:
+        description: "Artifact name; leave empty for openidea-server-windows-<run_id>"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Server (windows-x86_64)
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+
+      - name: Inject the supplied commit as the build id
+        shell: bash
+        env:
+          SOURCE_REF: ${{ inputs.source_ref }}
+        run: echo "OPENIDEA_BUILD=$SOURCE_REF" >> "$GITHUB_ENV"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: server-x86_64-pc-windows-msvc
+          cache-on-failure: true
+
+      - name: Build server
+        env:
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_OPT_LEVEL: "2"
+        run: cargo build --release --locked -p ide-host --bin openidea-server --target x86_64-pc-windows-msvc
+
+      - name: Package server
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item target/x86_64-pc-windows-msvc/release/openidea-server.exe dist/openidea-server-windows-x86_64.exe
+          $hash = (Get-FileHash dist/openidea-server-windows-x86_64.exe -Algorithm SHA256).Hash.ToLower()
+          "$hash  openidea-server-windows-x86_64.exe" | Set-Content dist/openidea-server-windows-x86_64.exe.sha256 -Encoding ascii
+          Get-Content dist/openidea-server-windows-x86_64.exe.sha256
+
+      - name: Upload server
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ inputs.artifact_name || format('openidea-server-windows-{0}', github.run_id) }}
+          path: dist/*
+          if-no-files-found: error
