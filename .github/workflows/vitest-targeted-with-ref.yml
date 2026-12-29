@@ -1,0 +1,38 @@
+name: Targeted Vitest from a supplied ref
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: "Full 40-char commit SHA in nako-ruru/openidea"
+        required: true
+        type: string
+      vitest_args:
+        description: "Arguments passed to vitest run, e.g. src/foo.test.ts"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  vitest:
+    name: Targeted Vitest (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out requested source ref
+        uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: ${{ inputs.source_ref }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+        with: { version: 11 }
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Run targeted Vitest
+        run: pnpm exec vitest run ${{ inputs.vitest_args }}
