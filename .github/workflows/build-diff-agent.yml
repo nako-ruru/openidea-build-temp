@@ -1,0 +1,26 @@
+name: Build Diff Agent WASM
+on:
+  push:
+    branches: [ci/diff-agent-c5e15da11e]
+permissions:
+  contents: read
+jobs:
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: nako-ruru/openidea
+          ref: c5e15da11e41ffa89d13ee3dd5715004e68a1f1c
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-wasip2
+      - run: bash plugins/build.sh plugins/diff-agent
+      - uses: actions/upload-artifact@v4
+        with:
+          name: diff-agent-c5e15da11e
+          path: |
+            plugins/diff-agent/plugin.toml
+            plugins/diff-agent/dist/
+          if-no-files-found: error
