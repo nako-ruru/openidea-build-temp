@@ -11,7 +11,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           repository: nako-ruru/openidea
-          ref: c5e15da11e41ffa89d13ee3dd5715004e68a1f1c
+          ref: 8e5b5c0ece87a80a6f384b6f0c7a370c7320d630
           persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
         with:
@@ -19,7 +19,7 @@ jobs:
       - run: bash plugins/build.sh plugins/diff-agent
       - uses: actions/upload-artifact@v4
         with:
-          name: diff-agent-c5e15da11e
+          name: diff-agent-8e5b5c0ece
           path: |
             plugins/diff-agent/plugin.toml
             plugins/diff-agent/dist/
